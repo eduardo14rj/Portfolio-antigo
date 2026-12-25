@@ -1,43 +1,78 @@
-name: deploy
+name: Publicar Portfolio2.0
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 jobs:
-  Build:
+  publish:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3.5.1
-        with: 
-          node-version: 18.x
-      - name: Build web-app
+      - name: Obter Portfolio2.0
+        uses: actions/checkout@v4
+        with:
+          repository: eduardo14rj/Portfolio2.0
+          ref: main
+          persist-credentials: false
+      - name: Identificar versão
+        id: source
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Verificar versão publicada
+        id: published
+        uses: actions/cache/restore@v4
+        with:
+          path: .published-marker
+          key: portfolio2-pages-${{ steps.source.outputs.sha }}
+          lookup-only: true
+      - name: Configurar Node.js
+        if: steps.published.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Configurar Pages
+        if: steps.published.outputs.cache-hit != 'true'
+        uses: actions/configure-pages@v5
+        with:
+          static_site_generator: next
+      - name: Instalar dependências
+        if: steps.published.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Gerar site estático
+        if: steps.published.outputs.cache-hit != 'true'
         run: |
-          cd ./portfolio-eduardo
-          npm ci
           npm run build
-      - name: upload-files
-        uses: actions/upload-artifact@v3
-        with: 
-          name: production-files
-          path: ./portfolio-eduardo/dist
-          
-  Deploy:
-          name: Deploy
-          runs-on: ubuntu-latest
-          needs: Build
-          steps:
-            - name: Download artifact
-              uses: actions/download-artifact@v2
-              with: 
-                name: production-files
-                path: ./portfolio-eduardo/dist
-            - name: Deploy to gh-pages
-              uses: peaceiris/actions-gh-pages@v3
-              with: 
-                github_token: ${{ secrets.GH_ACCESS_TOKEN }}
-                publish_dir: ./portfolio-eduardo/dist
-                
-            
+          npx --no-install next export
+      - name: Enviar artefato
+        if: steps.published.outputs.cache-hit != 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./out
+      - name: Publicar no Pages
+        if: steps.published.outputs.cache-hit != 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Registrar versão publicada
+        if: steps.published.outputs.cache-hit != 'true'
+        run: echo published > .published-marker
+      - name: Guardar versão publicada
+        if: steps.published.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .published-marker
+          key: portfolio2-pages-${{ steps.source.outputs.sha }}
