@@ -5,6 +5,8 @@ on:
     branches: [main]
   schedule:
     - cron: '7,22,37,52 * * * *'
+  repository_dispatch:
+    types: [portfolio2-update]
   workflow_dispatch:
 
 permissions:
